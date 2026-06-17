@@ -1,0 +1,13 @@
+restaurant_analytics_dbt:
+  target: prod
+  outputs:
+    prod:
+      type: duckdb
+      path: "md:restaurant_analytics"
+      threads: 8
+      extensions:
+        - motherduck
+    dev:
+      type: duckdb
+      path: "../data/warehouse.duckdb"
+      threads: 4

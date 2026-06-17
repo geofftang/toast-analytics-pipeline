@@ -1,0 +1,26 @@
+version: 2
+sources:
+  - name: toast_raw
+    description: Raw Toast POS exports (S3 prod; local dev via raw_root var)
+
+    tables:
+      - name: orders
+        description: Order-level transaction data
+        meta:
+          external_location: "read_parquet('{{ var(\"raw_root\", \"s3://your-s3-bucket/raw\") }}/toast/orders/restaurant_id=*/**/*.parquet', hive_partitioning=1, union_by_name=true)"
+
+      - name: checks
+        meta:
+          external_location: "read_parquet('{{ var(\"raw_root\", \"s3://your-s3-bucket/raw\") }}/toast/checks/restaurant_id=*/**/*.parquet', hive_partitioning=1, union_by_name=true)"
+
+      - name: items
+        meta:
+          external_location: "read_parquet('{{ var(\"raw_root\", \"s3://your-s3-bucket/raw\") }}/toast/items/restaurant_id=*/**/*.parquet', hive_partitioning=1, union_by_name=true)"
+
+      - name: payments
+        meta:
+          external_location: "read_parquet('{{ var(\"raw_root\", \"s3://your-s3-bucket/raw\") }}/toast/payments/restaurant_id=*/**/*.parquet', hive_partitioning=1, union_by_name=true)"
+
+      - name: timeentries
+        meta:
+          external_location: "read_parquet('{{ var(\"raw_root\", \"s3://your-s3-bucket/raw\") }}/toast/timeentries/restaurant_id=*/**/*.parquet', hive_partitioning=1, union_by_name=true)"

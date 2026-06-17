@@ -1,0 +1,254 @@
+version: 2
+
+models:
+  - name: fct_revenue_hourly
+    description: "Hourly revenue aggregated by location and hour. Primary fact table for revenue analysis."
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: location_slug
+        description: "Location identifier"
+        tests:
+          - not_null
+      - name: revenue_hour
+        description: "Revenue hour (timestamp truncated to hour)"
+        tests:
+          - not_null
+      - name: total_revenue
+        description: "Total revenue including tips and tax"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+      - name: order_count
+        description: "Number of orders in this hour"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+
+  - name: fct_revenue_daily
+    description: "Daily revenue rollup from hourly table. Includes daypart breakdowns."
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: location_slug
+        description: "Location identifier"
+        tests:
+          - not_null
+      - name: revenue_date
+        description: "Revenue date"
+        tests:
+          - not_null
+      - name: total_revenue
+        description: "Total daily revenue"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+  - name: fct_product_mix_daily
+    description: >
+      Daily product sales. Grain: restaurant_id, location_slug, menu_item,
+      sales_category, menu_group, revenue_date (DATE, day-truncated — NOT the
+      raw order timestamp; grouping the raw stg_toast__items.order_date
+      timestamp blew this up to 2.5M rows and OOM'd the Vercel build).
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: revenue_date
+        description: "Sale date (day-truncated DATE, not a timestamp)"
+        tests:
+          - not_null
+      - name: menu_item
+        description: "Menu item name"
+        tests:
+          - not_null
+      - name: total_quantity_sold
+        description: "Total quantity sold"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+      - name: net_revenue
+        description: "Net revenue after discounts"
+        tests:
+          - not_null
+
+  - name: fct_labor_daily
+    description: "Daily labor hours and costs by employee"
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: employee_id
+        description: "Employee identifier"
+        tests:
+          - not_null
+      - name: shift_date
+        description: "Shift date"
+        tests:
+          - not_null
+      - name: total_hours
+        description: "Total hours worked"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+      - name: total_pay
+        description: |
+          Total pay for the shift (often NULL - Toast wage export is optional)
+
+          WAGE DATA CONFIGURATION DISCOVERY:
+          Wage coverage varies sharply by location depending on whether Toast Payroll
+          is enabled — in practice one group had ~94% coverage while another had <1%
+          (wage export not configured).
+
+          This is normal - Toast POS has optional payroll integration. Many restaurants
+          don't export wages for privacy/security or use separate payroll systems (Gusto, ADP).
+
+          Labor analytics work without wages using hours worked and revenue instead.
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "IS NULL OR total_pay >= 0"
+
+  - name: fct_customer_orders
+    description: "Customer order history with lifetime metrics"
+    columns:
+      - name: customer_id
+        description: "Customer identifier"
+        tests:
+          - not_null
+      - name: order_date
+        description: "Order date"
+        tests:
+          - not_null
+      - name: total_spent
+        description: "Total amount spent on this date"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+      - name: customer_segment
+        description: "Customer segment based on distinct visit days: New (1), Casual (2-4), Regular (5-7), Loyal (8+)"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['New', 'Casual', 'Regular', 'Loyal']
+
+  - name: fct_item_pairs
+    description: "Market basket analysis - items frequently purchased together"
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: item_a
+        description: "First item in pair (alphabetically)"
+        tests:
+          - not_null
+      - name: item_b
+        description: "Second item in pair (alphabetically)"
+        tests:
+          - not_null
+      - name: pair_count
+        description: "Number of orders containing both items"
+        tests:
+          - not_null
+
+  - name: fct_first_order_items
+    description: "First order item analysis - identifies items that convert new customers to repeat customers"
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: menu_item
+        description: "Menu item name"
+        tests:
+          - not_null
+      - name: first_order_count
+        description: "Number of customers who ordered this on first visit"
+        tests:
+          - not_null
+      - name: return_rate
+        description: "% of first-order customers who came back"
+        tests:
+          - not_null
+
+  - name: fct_payment_methods_daily
+    description: "Daily payment method mix and tip analysis"
+    columns:
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: payment_date
+        description: "Payment date"
+        tests:
+          - not_null
+      - name: payment_type
+        description: "Payment type (Credit, Cash, Other, etc.)"
+        tests:
+          - not_null
+      - name: total_amount
+        description: "Total payment amount"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+  - name: dim_customers
+    description: |
+      Customer dimension table - one row per customer.
+      Use this for all customer-level analysis (no GROUP BY needed).
+      
+      IMPORTANT: Filter to is_trackable_customer = true for retention/LTV analysis.
+      ~60% of customer_ids are delivery app placeholders (shared phone/email).
+    columns:
+      - name: customer_id
+        description: "Customer identifier"
+        tests:
+          - not_null
+      - name: restaurant_id
+        description: "Restaurant identifier"
+        tests:
+          - not_null
+      - name: customer_segment
+        description: "Customer segment based on distinct visit days: New (1), Casual (2-4), Regular (5-7), Loyal (8+)"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['New', 'Casual', 'Regular', 'Loyal']
+      - name: lifetime_value
+        description: "Total customer spend"
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+      - name: is_trackable_customer
+        description: "FALSE for delivery app placeholders (DoorDash, UberEats, etc.)"
+        tests:
+          - not_null
+      - name: first_order_daypart
+        description: "Daypart of first order: Breakfast (<11), Lunch (11-15), Afternoon (15+)"
+        tests:
+          - accepted_values:
+              values: ['Breakfast', 'Lunch', 'Afternoon']
+      - name: first_order_channel
+        description: "Channel of first order: Online, POS, Other"
+        tests:
+          - accepted_values:
+              values: ['Online', 'POS', 'Other']
+      - name: churn_status
+        description: "Current churn status based on days since last order"
+        tests:
+          - accepted_values:
+              values: ['Active', 'At Risk', 'Critical', 'Lost']

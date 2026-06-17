@@ -1,0 +1,135 @@
+name: Daily Toast SFTP Ingest
+
+# Illustrative of the production ingest wiring (SFTP → S3 → dbt → redeploy).
+# In production this runs on a daily `schedule:` cron; that trigger is omitted here
+# so the public demo repo doesn't attempt scheduled runs without credentials.
+# Left as `workflow_dispatch` (manual only) for reference — it needs repository
+# secrets (AWS, MotherDuck, SFTP config) to actually run.
+on:
+  workflow_dispatch:
+    inputs:
+      process_date:
+        description: 'Date to process (YYYYMMDD format, default: yesterday)'
+        required: false
+        type: string
+
+jobs:
+  ingest-location-1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements-ingest.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --retries 5 -r requirements-ingest.txt
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.1.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-west-2
+
+      - name: Run Toast SFTP ingest (Location 1)
+        env:
+          PROCESS_DATE: ${{ inputs.process_date || '' }}
+          RESTAURANT_ID: ${{ secrets.LOCATION_1_ID }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          python scripts/fetch_toast_sftp.py
+
+  ingest-location-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements-ingest.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --retries 5 -r requirements-ingest.txt
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.1.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-west-2
+
+      - name: Run Toast SFTP ingest (Location 2)
+        env:
+          PROCESS_DATE: ${{ inputs.process_date || '' }}
+          RESTAURANT_ID: ${{ secrets.LOCATION_2_ID }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          python scripts/fetch_toast_sftp.py
+
+  refresh-dbt:
+    needs: [ingest-location-1, ingest-location-2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dbt
+        run: |
+          pip install --upgrade pip
+          pip install dbt-duckdb duckdb==1.4.3
+
+      - name: Configure dbt profile
+        run: |
+          mkdir -p ~/.dbt
+          cat > ~/.dbt/profiles.yml <<'EOF'
+          restaurant_analytics_dbt:
+            target: prod
+            outputs:
+              prod:
+                type: duckdb
+                path: md:restaurant_analytics
+                threads: 8
+                extensions:
+                  - motherduck
+          EOF
+
+      - name: Run dbt build
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          cd restaurant_analytics_dbt
+          dbt deps
+          dbt build
+
+  trigger-vercel:
+    needs: refresh-dbt
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel rebuild
+        run: |
+          curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"

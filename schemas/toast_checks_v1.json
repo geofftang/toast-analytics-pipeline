@@ -1,0 +1,26 @@
+{
+  "version": "v1",
+  "last_validated": "2025-01-16",
+  "source_file": "CheckDetails.csv",
+  "required_columns": {
+    "Customer Id": "string",
+    "Customer": "string",
+    "Customer Phone": "string",
+    "Customer Email": "string",
+    "Location Code": "string",
+    "Opened Date": "string",
+    "Opened Time": "string",
+    "Item Description": "string",
+    "Server": "string",
+    "Tax": "float",
+    "Tender": "string",
+    "Check Id": "string",
+    "Check #": "integer",
+    "Total": "float",
+    "Customer Family": "string",
+    "Table Size": "integer",
+    "Discount": "float",
+    "Reason of Discount": "string",
+    "Link": "string"
+  }
+}

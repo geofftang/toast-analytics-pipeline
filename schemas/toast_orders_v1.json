@@ -1,0 +1,31 @@
+{
+  "version": "v1",
+  "last_validated": "2025-01-16",
+  "source_file": "OrderDetails.csv",
+  "required_columns": {
+    "Location": "string",
+    "Order Id": "string",
+    "Order #": "integer",
+    "Checks": "integer",
+    "Opened": "datetime",
+    "# of Guests": "integer",
+    "Tab Names": "string",
+    "Server": "string",
+    "Table": "string",
+    "Revenue Center": "string",
+    "Dining Area": "string",
+    "Service": "string",
+    "Dining Options": "string",
+    "Discount Amount": "float",
+    "Amount": "float",
+    "Tax": "float",
+    "Tip": "float",
+    "Gratuity": "float",
+    "Total": "float",
+    "Voided": "boolean",
+    "Paid": "datetime",
+    "Closed": "datetime",
+    "Duration (Opened to Paid)": "string",
+    "Order Source": "string"
+  }
+}

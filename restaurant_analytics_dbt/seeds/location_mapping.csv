@@ -1,0 +1,7 @@
+restaurant_id,location_id,location_name,location_full_name,is_active
+burger-barn,1001,Downtown,Burger Barn - Downtown,true
+burger-barn,1002,Eastside,Burger Barn - Eastside,true
+burger-barn,1003,Midtown,Burger Barn - Midtown,true
+metro-diner,2001,Main Street,Metro Diner - Main Street,true
+metro-diner,2002,North,Metro Diner - North,true
+metro-diner,2003,Harbor,Metro Diner - Harbor,true
